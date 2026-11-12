@@ -28,7 +28,7 @@ export default function About() {
               className="relative z-10 rounded-3xl overflow-hidden shadow-2xl"
             >
               <img 
-                src="https://image2url.com/r2/default/images/1773251114614-893f89e0-d36f-48ea-a0fb-9ebd2cb1c110.png" 
+                src="/tolujoeb.webp" 
                 alt="Tolujoe Autos Dealership" 
                 className="w-full h-[500px] object-cover"
                 referrerPolicy="no-referrer"
@@ -44,7 +44,7 @@ export default function About() {
               className="absolute -bottom-10 -right-10 z-20 w-2/3 rounded-3xl overflow-hidden shadow-2xl border-8 border-brand-gray hidden md:block"
             >
               <img 
-                src="https://image2url.com/r2/default/images/1773251307144-af2e2a4b-b162-42c2-b992-27d719d2076b.png" 
+                src="/tolujoea.webp" 
                 alt="Tolujoe Autos Showroom" 
                 className="w-full h-auto object-cover"
                 referrerPolicy="no-referrer"

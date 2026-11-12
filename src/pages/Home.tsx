@@ -5,6 +5,7 @@ import CarCard from '../components/CarCard';
 import { ShieldCheck, Wrench, Car as CarIcon, CheckCircle2, ArrowRight, Phone, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import useEmblaCarousel from 'embla-carousel-react';
+import homeHero from '../assets/home.avif';
 
 export default function Home() {
   const [featuredCars, setFeaturedCars] = useState<Car[]>([]);
@@ -70,7 +71,7 @@ export default function Home() {
             initial={{ scale: 1.1 }}
             animate={{ scale: 1 }}
             transition={{ duration: 10, ease: "easeOut" }}
-            src="https://images.unsplash.com/photo-1494976388531-d1058494cdd8?auto=format&fit=crop&q=80&w=2000" 
+            src={homeHero} 
             alt="Luxury Cars" 
             className="w-full h-full object-cover"
             referrerPolicy="no-referrer"
