@@ -48,7 +48,17 @@ const EMPTY_FORM: CarFormInput = {
 };
 
 export default function OwnerDashboard() {
-  const { user, authReady, isAdmin, signInWithGoogle, signOutOwner, getIdToken } = useFirebase();
+  const {
+    user,
+    authReady,
+    isAdmin,
+    signingIn,
+    authError,
+    signInWithGoogle,
+    signInWithGoogleRedirect,
+    signOutOwner,
+    getIdToken,
+  } = useFirebase();
 
   const [cars, setCars] = useState<Car[]>([]);
   const [loadingCars, setLoadingCars] = useState(true);
@@ -378,12 +388,34 @@ export default function OwnerDashboard() {
           <p className="text-gray-500 mb-8 font-light">
             Sign in with your dealership Google account to add vehicles, upload car photos, or remove old images.
           </p>
+          {authError && (
+            <div className="mb-5 p-4 rounded-xl bg-red-50 border border-red-200 text-left text-sm text-red-700 flex items-start gap-2.5">
+              <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-brand-red" />
+              <span>{authError}</span>
+            </div>
+          )}
           <button
             type="button"
-            onClick={() => signInWithGoogle()}
-            className="w-full bg-brand-black hover:bg-gray-800 text-white py-4 px-6 rounded-xl font-bold transition-all shadow-lg cursor-pointer flex items-center justify-center gap-3"
+            disabled={signingIn}
+            onClick={() => void signInWithGoogle()}
+            className="w-full bg-brand-black hover:bg-gray-800 disabled:opacity-60 text-white py-4 px-6 rounded-xl font-bold transition-all shadow-lg cursor-pointer flex items-center justify-center gap-3"
           >
-            Sign in with Google
+            {signingIn ? (
+              <>
+                <Loader2 className="h-5 w-5 animate-spin" />
+                Opening Google Sign-In...
+              </>
+            ) : (
+              'Sign in with Google'
+            )}
+          </button>
+          <button
+            type="button"
+            disabled={signingIn}
+            onClick={() => void signInWithGoogleRedirect()}
+            className="mt-4 text-xs text-gray-500 hover:text-brand-black underline cursor-pointer disabled:opacity-50"
+          >
+            Popup blocked? Try redirect sign-in
           </button>
         </div>
       </div>

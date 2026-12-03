@@ -357,6 +357,19 @@ export async function deleteCarDocument(carId: string): Promise<void> {
   }
 }
 
+async function parseApiJson<T>(response: Response): Promise<T> {
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    if (response.status === 413) {
+      throw new Error('Image file is too large for the upload server (try under 5 MB).');
+    }
+    throw new Error(
+      'Image upload API is not reachable on this server yet. Redeploy with Netlify Functions enabled or run the Node backend.'
+    );
+  }
+  return (await response.json()) as T;
+}
+
 export async function uploadImageToBackend(file: File, idToken: string): Promise<string> {
   const formData = new FormData();
   formData.append('image', file);
@@ -369,7 +382,7 @@ export async function uploadImageToBackend(file: File, idToken: string): Promise
     body: formData,
   });
 
-  const data = (await response.json()) as { url?: string; error?: string };
+  const data = await parseApiJson<{ url?: string; error?: string }>(response);
   if (!response.ok || !data.url) {
     throw new Error(data.error || 'Failed to upload image.');
   }
@@ -387,7 +400,7 @@ export async function deleteImageFromBackend(imageUrl: string, idToken: string):
   });
 
   if (!response.ok) {
-    const data = (await response.json()) as { error?: string };
+    const data = await parseApiJson<{ error?: string }>(response);
     throw new Error(data.error || 'Failed to delete image.');
   }
 }
@@ -402,5 +415,5 @@ export async function getCloudinaryStatus(idToken: string): Promise<{ configured
   if (!response.ok) {
     return { configured: false };
   }
-  return (await response.json()) as { configured: boolean };
+  return parseApiJson<{ configured: boolean }>(response);
 }
