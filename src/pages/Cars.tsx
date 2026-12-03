@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Car } from '../types';
 import CarCard from '../components/CarCard';
+import { subscribeToCars } from '../services/carsService';
 import { Search, Filter, X, Car as CarIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -17,20 +18,18 @@ export default function Cars() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    const fetchCars = async () => {
-      try {
-        const response = await fetch('/cars.json?v=' + new Date().getTime());
-        if (!response.ok) throw new Error('Failed to fetch');
-        const data = await response.json();
-        setCars(data.cars as Car[]);
-        setFilteredCars(data.cars as Car[]);
+    const unsubscribe = subscribeToCars(
+      (list) => {
+        setCars(list);
+        setFilteredCars(list);
         setLoading(false);
-      } catch (err) {
+      },
+      (err) => {
         console.error('Failed to load cars:', err);
         setLoading(false);
       }
-    };
-    fetchCars();
+    );
+    return () => unsubscribe();
   }, []);
 
   useEffect(() => {

@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "Car": {
+      "title": "Car",
+      "description": "A vehicle listing in the Tolujoe Autos inventory.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Display title of the vehicle",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "make": {
+          "type": "string",
+          "description": "Manufacturer make",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "model": {
+          "type": "string",
+          "description": "Vehicle model name",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "year": {
+          "type": "string",
+          "description": "Model year",
+          "minLength": 4,
+          "maxLength": 10
+        },
+        "price": {
+          "type": "string",
+          "description": "Formatted asking price",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "mileage": {
+          "type": "string",
+          "description": "Formatted mileage",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "transmission": {
+          "type": "string",
+          "enum": ["Automatic", "Manual", "PDK Automatic"],
+          "maxLength": 40
+        },
+        "fuel": {
+          "type": "string",
+          "enum": ["Petrol", "Diesel", "Electric", "Hybrid"],
+          "maxLength": 40
+        },
+        "engine": {
+          "type": "string",
+          "description": "Engine specification",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed vehicle description",
+          "maxLength": 4000
+        },
+        "images": {
+          "type": "array",
+          "description": "Array of image URLs hosted on Cloudinary or external URLs"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["available", "sold"]
+        },
+        "displayOrder": {
+          "type": "number",
+          "description": "Sort position in inventory"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who last updated the car",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "title",
+        "make",
+        "model",
+        "year",
+        "price",
+        "mileage",
+        "transmission",
+        "fuel",
+        "engine",
+        "description",
+        "images",
+        "status",
+        "displayOrder",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized dealership administrator.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "InventoryMeta": {
+      "title": "InventoryMeta",
+      "description": "Metadata tracking initial inventory seeding.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seeded", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/cars/{carId}": {
+      "schema": { "$ref": "#/entities/Car" },
+      "description": "Publicly readable dealership vehicle inventory; writable only by verified admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin records isolated by UID."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/InventoryMeta" },
+      "description": "Inventory configuration and seeding state."
+    }
+  }
+}

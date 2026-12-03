@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Car } from '../types';
 import CarCard from '../components/CarCard';
+import { subscribeToCars } from '../services/carsService';
 import { ShieldCheck, Wrench, Car as CarIcon, CheckCircle2, ArrowRight, Phone, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import useEmblaCarousel from 'embla-carousel-react';
@@ -30,20 +31,18 @@ export default function Home() {
   }, [emblaApi]);
 
   useEffect(() => {
-    const fetchCars = async () => {
-      try {
-        const response = await fetch('/cars.json');
-        if (!response.ok) throw new Error('Failed to fetch');
-        const data = await response.json();
-        const available = (data.cars as Car[]).filter(car => car.status === 'available').slice(0, 3);
+    const unsubscribe = subscribeToCars(
+      (list) => {
+        const available = list.filter((car) => car.status === 'available').slice(0, 3);
         setFeaturedCars(available);
         setLoading(false);
-      } catch (err) {
+      },
+      (err) => {
         console.error('Failed to load cars:', err);
         setLoading(false);
       }
-    };
-    fetchCars();
+    );
+    return () => unsubscribe();
   }, []);
 
   const sourcingCars = [

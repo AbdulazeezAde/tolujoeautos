@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Car } from '../types';
+import { getCarById } from '../services/carsService';
 import { Calendar, Gauge, Settings, Fuel, ChevronLeft, ChevronRight, Phone, ArrowLeft } from 'lucide-react';
 import useEmblaCarousel from 'embla-carousel-react';
 
@@ -13,20 +14,27 @@ export default function CarDetails() {
   const [emblaRef, emblaApi] = useEmblaCarousel({ loop: true });
 
   useEffect(() => {
+    let active = true;
     const fetchCar = async () => {
-      try {
-        const response = await fetch('/cars.json?v=' + new Date().getTime());
-        if (!response.ok) throw new Error('Failed to fetch');
-        const data = await response.json();
-        const foundCar = (data.cars as Car[]).find(c => c.id.toString() === id);
-        setCar(foundCar || null);
+      if (!id) {
         setLoading(false);
+        return;
+      }
+      try {
+        const foundCar = await getCarById(id);
+        if (active) {
+          setCar(foundCar);
+          setLoading(false);
+        }
       } catch (err) {
         console.error('Failed to load car details:', err);
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchCar();
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const scrollPrev = useCallback(() => {

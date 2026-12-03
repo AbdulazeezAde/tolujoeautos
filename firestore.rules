@@ -1,0 +1,156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerifiedUser() && request.auth.token.email == 'abdulazeezadedayo@gmail.com';
+    }
+
+    function isAuthorizedAdminEmail() {
+      return isVerifiedUser() && request.auth.token.email in [
+        'abdulazeezadedayo@gmail.com',
+        'tolujoelimited@gmail.com'
+      ];
+    }
+
+    function isAdmin() {
+      return isAuthorizedAdminEmail() || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidCar(data) {
+      return data.keys().hasAll([
+        'title', 'make', 'model', 'year', 'price', 'mileage',
+        'transmission', 'fuel', 'engine', 'description', 'images',
+        'status', 'displayOrder', 'createdAt', 'updatedAt', 'updatedBy'
+      ])
+      && data.keys().hasOnly([
+        'title', 'make', 'model', 'year', 'price', 'mileage',
+        'transmission', 'fuel', 'engine', 'description', 'images',
+        'status', 'displayOrder', 'createdAt', 'updatedAt', 'updatedBy'
+      ])
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+      && data.make is string && data.make.size() >= 1 && data.make.size() <= 80
+      && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+      && data.year is string && data.year.size() >= 4 && data.year.size() <= 10
+      && data.price is string && data.price.size() >= 1 && data.price.size() <= 40
+      && data.mileage is string && data.mileage.size() >= 1 && data.mileage.size() <= 50
+      && data.transmission is string && data.transmission in ['Automatic', 'Manual', 'PDK Automatic']
+      && data.fuel is string && data.fuel in ['Petrol', 'Diesel', 'Electric', 'Hybrid']
+      && data.engine is string && data.engine.size() <= 80
+      && data.description is string && data.description.size() <= 4000
+      && data.images is list
+      && data.images.size() <= 20
+      && (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 1000))
+      && data.status is string && data.status in ['available', 'sold']
+      && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 100000
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp
+      && data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+      && data.keys().hasOnly(['email', 'role', 'createdAt'])
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+      && data.role is string && data.role == 'admin'
+      && data.createdAt is timestamp;
+    }
+
+    function isValidInventoryMeta(data) {
+      return data.keys().hasAll(['seeded', 'updatedAt'])
+      && data.keys().hasOnly(['seeded', 'updatedAt'])
+      && data.seeded is bool
+      && data.updatedAt is timestamp;
+    }
+
+    // Vehicle inventory collection (no PII; publicly readable, admin-only writes)
+    match /cars/{carId} {
+      allow get: if isValidId(carId);
+      allow list: if true;
+
+      allow create: if isAdmin()
+        && isValidId(carId)
+        && isValidCar(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(carId)
+        && isValidCar(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'make', 'model', 'year', 'price', 'mileage',
+            'transmission', 'fuel', 'engine', 'description', 'images',
+            'status', 'displayOrder', 'updatedAt', 'updatedBy'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['images', 'updatedAt', 'updatedBy'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'updatedBy'])
+        );
+
+      allow delete: if isAdmin() && isValidId(carId);
+    }
+
+    // Admin registry (PII isolated by UID and bootstrapped owner)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isBootstrappedOwner());
+      allow list: if isBootstrappedOwner();
+
+      allow create: if isBootstrappedOwner()
+        && isValidId(uid)
+        && isValidAdmin(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isBootstrappedOwner() && isValidId(uid);
+    }
+
+    // Inventory seeding metadata
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'inventory';
+      allow list: if false;
+
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'inventory'
+        && isValidInventoryMeta(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'inventory'
+        && isValidInventoryMeta(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}

@@ -43,6 +43,7 @@ export default function Footer() {
               <li><Link to="/cars" className="hover:text-brand-red transition-colors">Available Cars</Link></li>
               <li><Link to="/about" className="hover:text-brand-red transition-colors">About Us</Link></li>
               <li><Link to="/contact" className="hover:text-brand-red transition-colors">Contact</Link></li>
+              <li><Link to="/owner" className="hover:text-brand-red transition-colors">Owner Portal</Link></li>
             </ul>
           </div>
 
