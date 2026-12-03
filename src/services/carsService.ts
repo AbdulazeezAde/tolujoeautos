@@ -413,7 +413,12 @@ export async function getCloudinaryStatus(idToken: string): Promise<{ configured
   });
 
   if (!response.ok) {
-    return { configured: false };
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const errData = (await response.json()) as { error?: string };
+      throw new Error(errData.error || `Upload API returned HTTP ${response.status}.`);
+    }
+    throw new Error(`Upload API returned HTTP ${response.status}. Please check Netlify function logs.`);
   }
   return parseApiJson<{ configured: boolean }>(response);
 }

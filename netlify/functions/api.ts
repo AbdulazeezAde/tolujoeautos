@@ -1,6 +1,4 @@
 import crypto from 'node:crypto';
-import { initializeApp, getApps, getApp } from 'firebase-admin/app';
-import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const DEFAULT_ADMIN_EMAILS = [
@@ -15,15 +13,27 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/avif',
 ]);
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const FIREBASE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
 const projectId =
   process.env.FIREBASE_PROJECT_ID ||
   (firebaseConfig as { projectId?: string }).projectId ||
   '';
 
-const firebaseAdminApp = getApps().length
-  ? getApp()
-  : initializeApp({ projectId });
+interface FirebaseTokenPayload {
+  aud: string;
+  iss: string;
+  sub: string;
+  exp: number;
+  iat: number;
+  auth_time?: number;
+  email?: string;
+  email_verified?: boolean;
+}
+
+let cachedCerts: Record<string, string> = {};
+let certsExpiresAt = 0;
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -53,6 +63,95 @@ function getCloudinaryConfig() {
     apiSecret,
     configured: Boolean(cloudName && apiKey && apiSecret),
   };
+}
+
+async function getFirebasePublicCerts(forceRefresh = false): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (!forceRefresh && certsExpiresAt > now && Object.keys(cachedCerts).length > 0) {
+    return cachedCerts;
+  }
+
+  const res = await fetch(FIREBASE_CERTS_URL);
+  if (!res.ok) {
+    throw new Error('Failed to fetch Firebase public certificates.');
+  }
+
+  const cacheControl = res.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
+  const maxAgeMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600 * 1000;
+
+  cachedCerts = (await res.json()) as Record<string, string>;
+  certsExpiresAt = now + maxAgeMs;
+  return cachedCerts;
+}
+
+async function verifyFirebaseIdToken(idToken: string): Promise<FirebaseTokenPayload> {
+  if (!projectId) {
+    throw new Error('Firebase project ID is missing.');
+  }
+
+  const parts = idToken.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Malformed token.');
+  }
+
+  const [encodedHeader, encodedPayload, encodedSignature] = parts;
+  const header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8')) as {
+    alg?: string;
+    kid?: string;
+  };
+  const payload = JSON.parse(
+    Buffer.from(encodedPayload, 'base64url').toString('utf8')
+  ) as FirebaseTokenPayload;
+
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Invalid token header.');
+  }
+
+  let certs = await getFirebasePublicCerts(false);
+  let certPem = certs[header.kid];
+  if (!certPem) {
+    certs = await getFirebasePublicCerts(true);
+    certPem = certs[header.kid];
+  }
+  if (!certPem) {
+    throw new Error('Unknown signing key.');
+  }
+
+  const publicKey = crypto.createPublicKey(certPem);
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${encodedHeader}.${encodedPayload}`);
+  verifier.end();
+
+  const signatureValid = verifier.verify(
+    publicKey,
+    Buffer.from(encodedSignature, 'base64url')
+  );
+  if (!signatureValid) {
+    throw new Error('Invalid token signature.');
+  }
+
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSeconds) {
+    throw new Error('Token expired.');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSeconds + 60) {
+    throw new Error('Token issued in the future.');
+  }
+  if (typeof payload.auth_time === 'number' && payload.auth_time > nowSeconds + 60) {
+    throw new Error('Invalid auth_time.');
+  }
+  if (payload.aud !== projectId) {
+    throw new Error('Token audience mismatch.');
+  }
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
+    throw new Error('Token issuer mismatch.');
+  }
+  if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
+    throw new Error('Token subject missing.');
+  }
+
+  return payload;
 }
 
 function hasValidImageMagicBytes(buffer: Buffer): boolean {
@@ -123,7 +222,7 @@ function extractCloudinaryPublicId(imageUrl: string, cloudName: string): string 
 
 async function authenticateAdmin(
   req: Request
-): Promise<{ user: DecodedIdToken } | { error: Response }> {
+): Promise<{ user: FirebaseTokenPayload } | { error: Response }> {
   const authHeader = req.headers.get('authorization') || '';
   if (!authHeader.startsWith('Bearer ')) {
     return { error: jsonResponse({ error: 'Authentication required.' }, 401) };
@@ -135,7 +234,7 @@ async function authenticateAdmin(
   }
 
   try {
-    const decoded = await getAuth(firebaseAdminApp).verifyIdToken(idToken);
+    const decoded = await verifyFirebaseIdToken(idToken);
     const email = (decoded.email || '').toLowerCase();
     const allowedEmails = getAllowedAdminEmails();
 
